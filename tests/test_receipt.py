@@ -12,6 +12,18 @@ from typecase.primitives import Problem
 from tests import Workspace
 
 
+def paged_matrix(key, drawer, height, **extra):
+    row = {'audience':['reader','reviewer'],
+           'body':'宋体宝字异体，字面为镜刻。用排架北侧抽屉量规复测，铅脚保留旧库标。',
+           'closes':1796205600,
+           'fields':{'drawer':drawer,'edition_year':1952,'face':'寶','height_mm':height,
+                     'orientation':'mirrored','series':'song'},
+           'group':'north','key':key,'label':'小楷反向','market':'letterpress',
+           'opens':1796173200,'revision':1,'tags':['宝','异体']}
+    row.update(extra)
+    return row
+
+
 class TestReceipt(Workspace):
     def test_empty_result_has_zero_coverage_and_a_named_outcome(self):
         # TRAP-43: an empty positive set has a deliberate zero-coverage state.
@@ -59,6 +71,57 @@ class TestReceipt(Workspace):
         other=principal('reader','another-reader')
         with self.assertRaisesRegex(Problem,'UNKNOWN_PREVIOUS_REQUEST'):
             self.desk.lookup({**question,'request':'private','follows':question['request']},other)
+
+    def test_followup_pages_skip_served_and_absorb_new_arrivals(self):
+        # TRAP-61: a continued loan ticket never re-lists served matrices, and a
+        # newly shelved compliant matrix enters the next page at its live rank.
+        rows=[paged_matrix('m-one','N-01',23.31),paged_matrix('m-two','N-02',23.32),
+              paged_matrix('m-three','N-03',23.33),paged_matrix('m-low','N-09',23.35)]
+        self.desk.stage({'batch':'paged-feed','rows':rows})
+        self.desk.release({'batch':'paged-feed','expected':0,'aliases':self.case['aliases'],'at':self.at})
+        ask={**self.case['normal'],'limit':2}
+        first=self.desk.lookup({**ask,'request':'page-1'},self.reader)
+        self.assertEqual([row['key'] for row in first['rows']],['m-one','m-two'])
+        independent=self.desk.lookup({**ask,'request':'other-slip'},self.reader)
+        self.assertEqual([row['key'] for row in independent['rows']],['m-one','m-two'])
+        self.desk.stage({'batch':'paged-delta','rows':[paged_matrix('m-new','N-00',23.31)]})
+        self.desk.release({'batch':'paged-delta','expected':1,'at':self.at})
+        second=self.desk.lookup({**ask,'request':'page-2','query':'还有呢','follows':'page-1'},self.reader)
+        self.assertEqual([row['key'] for row in second['rows']],['m-new','m-three'])
+        self.assertTrue(second['query']['follows_context'])
+        self.assertEqual(second['versions']['index'],2)
+        self.assertEqual(second['metrics']['considered'],3)
+        retry=self.desk.lookup({**ask,'request':'page-2','query':'还有呢','follows':'page-1'},self.reader)
+        self.assertEqual(retry['rows'],second['rows'])
+        third=self.desk.lookup({**ask,'request':'page-3','query':'还有呢','follows':'page-2'},self.reader)
+        self.assertEqual([row['key'] for row in third['rows']],['m-low'])
+
+    def test_followup_rejudges_reserved_withdrawn_and_returned_matrices(self):
+        # TRAP-62: a follow-up re-evaluates the live desk: reserved or withdrawn
+        # matrices leave recall at once, and an early-returned matrix re-enters.
+        rows=[paged_matrix('m-one','N-01',23.31),paged_matrix('m-two','N-02',23.32),
+              paged_matrix('m-three','N-03',23.33),paged_matrix('m-four','N-04',23.34),
+              paged_matrix('m-five','N-05',23.35),paged_matrix('m-six','N-06',23.36)]
+        self.desk.stage({'batch':'rejudged-feed','rows':rows})
+        self.desk.release({'batch':'rejudged-feed','expected':0,'aliases':self.case['aliases'],'at':self.at})
+        ask={**self.case['normal'],'limit':2}
+        first=self.desk.lookup({**ask,'request':'slip-1'},self.reader)
+        self.assertEqual([row['key'] for row in first['rows']],['m-one','m-two'])
+        self.desk.update({'event':'hold-3','kind':'reservation','target':'m-three','revision':1,
+                          'at':self.at,'data':{'request':'hold-3','opens':self.at,'closes':self.at+900}})
+        second=self.desk.lookup({**ask,'request':'slip-2','query':'还有呢','follows':'slip-1'},self.reader)
+        self.assertEqual([row['key'] for row in second['rows']],['m-four','m-five'])
+        self.assertEqual(second['filters'],{'DRAWER_RESERVED':1})
+        self.assertEqual(second['metrics']['considered'],4)
+        self.desk.update({'event':'hold-3-short','kind':'reservation','target':'m-three','revision':1,
+                          'at':self.at+30,'data':{'request':'hold-3','opens':self.at,'closes':self.at+60}})
+        self.desk.stage({'batch':'rejudged-delta','rows':[{'key':'m-six','revision':2,'withdraw':True}]})
+        self.desk.release({'batch':'rejudged-delta','expected':1,'at':self.at+90})
+        later={**ask,'at':self.at+120,'facts':{**ask['facts'],'opens':self.at+120}}
+        third=self.desk.lookup({**later,'request':'slip-3','query':'还有呢','follows':'slip-2'},self.reader)
+        self.assertEqual([row['key'] for row in third['rows']],['m-three'])
+        self.assertEqual(third['metrics']['indexed'],1)
+        self.assertEqual(third['versions']['index'],2)
 
     def test_request_id_collision_does_not_overwrite_saved_context(self):
         self.install_catalog()

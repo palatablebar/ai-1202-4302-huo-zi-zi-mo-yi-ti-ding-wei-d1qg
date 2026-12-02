@@ -3,8 +3,13 @@ from pathlib import Path
 import sqlite3
 
 
-SCHEMA = SCHEMA_VERSION = 1
+SCHEMA = SCHEMA_VERSION = 2
 SCHEMA_PATH = Path(__file__).with_name('schema.sql')
+
+MIGRATIONS = {1: '''BEGIN IMMEDIATE;
+ALTER TABLE served_requests ADD COLUMN follows TEXT;
+PRAGMA user_version=2;
+COMMIT;'''}
 
 
 def initialize(connection):
@@ -12,8 +17,12 @@ def initialize(connection):
     existing = connection.execute('PRAGMA user_version').fetchone()[0]
     if existing > SCHEMA_VERSION:
         raise RuntimeError(f'Unsupported catalog schema {existing}; expected {SCHEMA_VERSION}')
-    if existing < SCHEMA_VERSION:
+    if existing < 1:
         connection.executescript(SCHEMA_PATH.read_text(encoding='utf-8'))
+        existing = SCHEMA_VERSION
+    while existing < SCHEMA_VERSION:
+        connection.executescript(MIGRATIONS[existing])
+        existing += 1
 
 
 

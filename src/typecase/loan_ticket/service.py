@@ -38,9 +38,10 @@ def issue(connection, original, owner, stamp, frame, terms, retrieval, policy):
     if original and payload == stable(original['result']):
         return itemized
     sql = '''INSERT OR REPLACE INTO served_requests
-       (owner,request_id,input_stamp,edition,signal_head,question,response) VALUES (:owner,:req,:sign,:seq,:head,:query,:json)'''
+       (owner,request_id,input_stamp,edition,signal_head,question,follows,response) VALUES
+       (:owner,:req,:sign,:seq,:head,:query,:follows,:json)'''
     packet = {'owner':owner,'req':new_receipt.request,'sign':stamp,'seq':new_receipt.edition,
-              'head':new_receipt.signal_head,'query':terms.original,'json':payload}
+              'head':new_receipt.signal_head,'query':terms.original,'follows':frame.follows,'json':payload}
     connection.execute(sql,packet)
     return itemized
 
@@ -48,6 +49,20 @@ def issue(connection, original, owner, stamp, frame, terms, retrieval, policy):
 def previous(connection, actor, follows):
     proof = find(connection,actor,follows,'edition,question') if follows is not None else None
     return dict(proof) if proof is not None else None
+
+
+def served_keys(connection, owner, follows, limit=64):
+    given = set()
+    visited = set()
+    cursor = follows
+    while cursor is not None and cursor not in visited and len(visited) < limit:
+        visited.add(cursor)
+        record = find(connection,owner,cursor,'follows,response')
+        if record is None:
+            break
+        given.update(row['key'] for row in decode(record['response'])['rows'])
+        cursor = record['follows']
+    return frozenset(given)
 
 
 def reconcile(connection, capacity=150):

@@ -28,5 +28,7 @@
 | TRAP-50 | 两条召回路径分数级差过大 | 采用秩融合，缩放后排序一致 | `src/typecase/drawer_locator/postings.py` | `tests/test_recall.py::TestRecall::test_rank_fusion_is_invariant_under_channel_scaling` |
 | TRAP-53 | 同批次其余请求有不同长度 | 按请求独立构造和裁决候选 | `src/typecase/loan_ticket/service.py` | `tests/test_receipt.py::TestReceipt::test_mixed_batch_matches_single_request` |
 | TRAP-54 | 词典更新时旧检索条目被复用 | 联动更新各阶段版本与输入指纹 | `src/typecase/face_impressions/service.py` | `tests/test_receipt.py::TestReceipt::test_revision_invalidates_every_stage_and_returns_from_new_process` |
+| TRAP-61 | 续查翻页重复出具已给过的字模 | 沿 `follows` 链收集已出具编号，召回阶段剔除后再排位 | `src/typecase/loan_ticket/service.py`、`src/typecase/drawer_locator/service.py` | `tests/test_receipt.py::TestReceipt::test_followup_pages_skip_served_and_absorb_new_arrivals` |
+| TRAP-62 | 翻页之间预约、撤回与提前归还引起排位波动 | 续查按当前目录与事件重判，失效字模立即退出召回 | `src/typecase/desk.py`、`src/typecase/drawer_locator/service.py` | `tests/test_receipt.py::TestReceipt::test_followup_rejudges_reserved_withdrawn_and_returned_matrices` |
 
 变动的完整示例在 `sample_data/matrix-register.json`。依次执行登记、发布、正常查询、线上事件、退化查询、增量发布及回滚，由 `demo` 在独立台账重放。

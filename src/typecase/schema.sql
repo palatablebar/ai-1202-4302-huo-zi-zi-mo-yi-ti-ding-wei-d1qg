@@ -35,8 +35,9 @@ CREATE TABLE IF NOT EXISTS served_requests (
     edition INTEGER NOT NULL,
     signal_head INTEGER NOT NULL,
     question TEXT NOT NULL,
+    follows TEXT,
     response TEXT NOT NULL,
     PRIMARY KEY(owner, request_id)
 );
-PRAGMA user_version=1;
+PRAGMA user_version=2;
 COMMIT;

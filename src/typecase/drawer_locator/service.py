@@ -9,19 +9,21 @@ def _index(edition_stamp, corpus_stamp):
     return Postings(decode(corpus_stamp))
 
 
-def collect(intent, listing, frame, live):
+def collect(intent, listing, frame, live, omit=frozenset()):
     indexed = []
     for identity,row in sorted(listing.rows.items()):
+        if identity in omit:
+            continue
         signal = live.states.get(identity)
         if visible_listing(row,frame.actor,frame.at,signal):
             indexed.append(row)
     return indexed
 
 
-def retrieve(intent, edition, frame, live):
+def retrieve(intent, edition, frame, live, omit=frozenset()):
     if intent.edition!=edition.number or intent.stamp!=edition.stamp or edition.number!=live.edition:
         raise Problem('RETRIEVAL_VERSION_CHANGED',status=409)
-    indexed = collect(intent,edition,frame,live)
+    indexed = collect(intent,edition,frame,live,omit)
     lanes = dict(lexical={},exact={},domain={})
     results = []
     if indexed and intent.positive:

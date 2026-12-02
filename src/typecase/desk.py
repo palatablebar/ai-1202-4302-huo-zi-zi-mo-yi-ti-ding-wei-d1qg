@@ -60,7 +60,8 @@ class Desk:
                 thread = results.previous(journal,role_key,scenario.follows)
                 requested = language.prepare(scenario,edition,thread)
                 market = signals.snapshot(journal,edition,scenario.at)
-                listing = finder.retrieve(requested,edition,scenario,market)
+                earlier = results.served_keys(journal,role_key,scenario.follows)
+                listing = finder.retrieve(requested,edition,scenario,market,earlier)
                 vetted = review.decide(listing,market,scenario,requested)
                 response.append(results.issue(journal,original,role_key,mark,scenario,requested,listing,vetted))
             return {'edition':edition.number,'decisions':response}
